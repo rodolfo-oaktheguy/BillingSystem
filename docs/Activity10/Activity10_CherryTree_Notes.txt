@@ -1,0 +1,556 @@
+Activity 10 — Mobile Login Form
+
+########## 1. Objective ##########
+In this activity I added a Login Form to the MAUI mobile app.
+I inserted a new user with the Biller role into the Users table in
+BillingDB. Then I added a POST /api/auth/login endpoint to
+BillingSystemAPI. It checks the username and password, and it only
+accepts accounts whose Role is Biller. The MAUI app now opens on the
+Login page. After a good login, the Billing Form from Activity 9
+replaces the Login page, so pressing Back does not bring the login
+screen back.
+
+
+########## 2. Feature Overview ##########
+Why a Biller role:
+- The desktop app is for Admin and Cashier. They manage the whole system.
+- The mobile app is only for Billers, who enter billing records in the field.
+- Keeping the roles separate means Admin and Cashier accounts cannot log in
+  on the phone, and a Biller account can only do field billing.
+
+Login flow:
+1. The app starts and AppShell shows LoginPage first.
+2. The biller types a username and password and taps Log In.
+3. The app checks that both fields are filled in.
+4. The app sends POST /api/auth/login with the credentials as JSON.
+5. The API runs a parameterized SELECT with AND Role = 'Biller'.
+6. 200 OK: the app calls Shell.Current.GoToAsync("//MainPage").
+   The Billing Form replaces Login.
+7. 401: the red inline label shows the "not authorized" message.
+8. If the API is down, the inline label shows a connection error.
+
+
+########## 3. Tools Used ##########
+Tools Used in This Activity:
+- MySQL Workbench (insert Biller user record)
+- Visual Studio 2026 — BillingSystemAPI (ASP.NET Core Web API)
+- Visual Studio 2026 — BillingSystemMobile (.NET MAUI)
+- HttpClient (built into .NET)
+- XAML (Login page UI design)
+- Shell Navigation (MAUI built-in navigation)
+- CherryTree (documentation)
+
+
+########## 4. SQL / Code Snapshots ##########
+===== SQL: Insert Biller user (MySQL Workbench) =====
+USE BillingDB;
+
+-- Insert a Biller account for mobile app login
+INSERT INTO Users (Username, Password, FullName, Role)
+VALUES ('biller01', 'biller123', 'Mobile Biller', 'Biller');
+
+-- Verify the record was inserted
+SELECT UserID, Username, FullName, Role, CreatedAt
+FROM   Users;
+
+===== BillingSystemAPI/Models/LoginRequest.cs =====
+namespace BillingSystemAPI.Models
+{
+    public class LoginRequest
+    {
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+}
+
+===== BillingSystemAPI/Models/LoginResponse.cs =====
+namespace BillingSystemAPI.Models
+{
+    public class LoginResponse
+    {
+        public int    UserID   { get; set; }
+        public string FullName { get; set; } = string.Empty;
+        public string Role     { get; set; } = string.Empty;
+        public string Message  { get; set; } = string.Empty;
+    }
+}
+
+===== BillingSystemAPI/Controllers/AuthController.cs =====
+using Microsoft.AspNetCore.Mvc;
+using MySql.Data.MySqlClient;
+using BillingSystemAPI.Models;
+
+namespace BillingSystemAPI.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class AuthController : ControllerBase
+    {
+        private readonly IConfiguration _config;
+
+        public AuthController(IConfiguration config)
+        {
+            _config = config;
+        }
+
+        // POST api/auth/login
+        // Validates credentials and checks that the Role is 'Biller'
+        [HttpPost("login")]
+        public IActionResult Login([FromBody] LoginRequest request)
+        {
+            if (request == null ||
+                string.IsNullOrWhiteSpace(request.Username) ||
+                string.IsNullOrWhiteSpace(request.Password))
+            {
+                return BadRequest("Username and password are required.");
+            }
+
+            string connStr = _config.GetConnectionString("BillingDB")!;
+
+            try
+            {
+                using var conn = new MySqlConnection(connStr);
+                conn.Open();
+
+                // Parameterized query — checks credentials and Biller role
+                string sql = @"SELECT UserID, FullName, Role
+                               FROM   Users
+                               WHERE  Username = @Username
+                               AND    Password = @Password
+                               AND    Role     = 'Biller';";
+
+                using var cmd = new MySqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@Username", request.Username.Trim());
+                cmd.Parameters.AddWithValue("@Password", request.Password);
+
+                using var reader = cmd.ExecuteReader();
+
+                if (reader.Read())
+                {
+                    // Credentials matched and Role is Biller — login success
+                    var response = new LoginResponse
+                    {
+                        UserID   = reader.GetInt32("UserID"),
+                        FullName = reader.GetString("FullName"),
+                        Role     = reader.GetString("Role"),
+                        Message  = "Login successful."
+                    };
+                    return Ok(response);
+                }
+                else
+                {
+                    // No match — wrong credentials or not a Biller
+                    return Unauthorized(
+                        "Invalid username or password, or account is not authorized for mobile access.");
+                }
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Database error: {ex.Message}");
+            }
+        }
+    }
+}
+
+===== BillingSystemMobile/LoginPage.xaml =====
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="BillingSystemMobile.LoginPage"
+             Title="Login"
+             BackgroundColor="#F5F5F5">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="40" Spacing="16"
+                             VerticalOptions="Center">
+
+            <!-- App Title -->
+            <Label Text="Billing System"
+                   FontSize="30"
+                   FontAttributes="Bold"
+                   HorizontalOptions="Center"
+                   TextColor="#1F4E79"
+                   Margin="0,0,0,4"/>
+
+            <!-- Subtitle -->
+            <Label Text="Mobile Biller Login"
+                   FontSize="16"
+                   HorizontalOptions="Center"
+                   TextColor="#555555"
+                   Margin="0,0,0,24"/>
+
+            <!-- Username -->
+            <Label Text="Username" FontAttributes="Bold" FontSize="14" TextColor="#333333"/>
+            <Entry x:Name="entryUsername"
+                   Placeholder="Enter your username"
+                   TextColor="#222222"
+                   FontSize="14"
+                   ReturnType="Next"/>
+
+            <!-- Password -->
+            <Label Text="Password" FontAttributes="Bold" FontSize="14" TextColor="#333333"/>
+            <Entry x:Name="entryPassword"
+                   Placeholder="Enter your password"
+                   TextColor="#222222"
+                   IsPassword="True"
+                   FontSize="14"
+                   ReturnType="Go"
+                   Completed="OnPasswordCompleted"/>
+
+            <!-- Login Button -->
+            <Button x:Name="btnLogin"
+                    Text="Log In"
+                    BackgroundColor="#2E75B6"
+                    TextColor="White"
+                    FontSize="16"
+                    FontAttributes="Bold"
+                    Margin="0,12,0,0"
+                    Clicked="OnLoginClicked"/>
+
+            <!-- Error Message Label (hidden by default) -->
+            <Label x:Name="lblError"
+                   Text=""
+                   TextColor="Red"
+                   FontSize="13"
+                   HorizontalOptions="Center"
+                   IsVisible="False"/>
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>
+
+===== BillingSystemMobile/LoginPage.xaml.cs =====
+using System.Net.Http.Json;
+using Microsoft.Maui.Controls;
+
+namespace BillingSystemMobile
+{
+    // Matches the JSON returned by POST /api/auth/login on success
+    public class LoginResponse
+    {
+        public int    UserID   { get; set; }
+        public string FullName { get; set; } = string.Empty;
+        public string Role     { get; set; } = string.Empty;
+        public string Message  { get; set; } = string.Empty;
+    }
+
+    public partial class LoginPage : ContentPage
+    {
+        // Must match the base URL used in MainPage.xaml.cs
+        private const string ApiBase = "http://localhost:5000";
+
+        private readonly HttpClient _http = new HttpClient();
+
+        public LoginPage()
+        {
+            InitializeComponent();
+        }
+
+        // Pressing Return/Go on the password keyboard triggers login
+        private void OnPasswordCompleted(object? sender, EventArgs e)
+        {
+            OnLoginClicked(sender, e);
+        }
+
+        // Log In button clicked
+        private async void OnLoginClicked(object? sender, EventArgs e)
+        {
+            // Clear any previous error message
+            lblError.IsVisible = false;
+            lblError.Text      = string.Empty;
+
+            // Step 1: Validate that both fields are filled
+            if (string.IsNullOrWhiteSpace(entryUsername.Text))
+            {
+                ShowError("Please enter your username.");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(entryPassword.Text))
+            {
+                ShowError("Please enter your password.");
+                return;
+            }
+
+            // Step 2: Disable the button to prevent double-tap
+            btnLogin.IsEnabled = false;
+            btnLogin.Text      = "Logging in...";
+
+            try
+            {
+                // Step 3: Send credentials to the API
+                var loginData = new
+                {
+                    username = entryUsername.Text.Trim(),
+                    password = entryPassword.Text
+                };
+
+                var response = await _http.PostAsJsonAsync(
+                    $"{ApiBase}/api/auth/login", loginData);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    // Step 4: Login succeeded — navigate to Billing Form
+                    // AbsoluteUri '//' replaces the entire navigation stack
+                    // so the user cannot press Back to return to Login
+                    await Shell.Current.GoToAsync("//MainPage");
+                }
+                else if (response.StatusCode ==
+                         System.Net.HttpStatusCode.Unauthorized)
+                {
+                    // Step 5: Wrong credentials or not a Biller
+                    ShowError(
+                        "Invalid username or password, or account is not authorized for mobile access.");
+                }
+                else
+                {
+                    ShowError($"Unexpected error: {(int)response.StatusCode}");
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowError($"Connection error:\n{ex.Message}");
+            }
+            finally
+            {
+                // Always re-enable the button
+                btnLogin.IsEnabled = true;
+                btnLogin.Text      = "Log In";
+            }
+        }
+
+        // Shows the inline error label instead of a popup dialog
+        private void ShowError(string message)
+        {
+            lblError.Text      = message;
+            lblError.IsVisible = true;
+        }
+    }
+}
+
+===== BillingSystemMobile/AppShell.xaml =====
+<?xml version="1.0" encoding="utf-8" ?>
+<Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:local="clr-namespace:BillingSystemMobile"
+       x:Class="BillingSystemMobile.AppShell"
+       Shell.NavBarIsVisible="False"
+       Shell.FlyoutBehavior="Disabled">
+
+    <!-- LoginPage is the first page shown when the app starts -->
+    <ShellContent
+        Title="Login"
+        Route="LoginPage"
+        ContentTemplate="{DataTemplate local:LoginPage}" />
+
+    <!-- MainPage is registered so //MainPage navigation works -->
+    <ShellContent
+        Title="Billing Entry"
+        Route="MainPage"
+        ContentTemplate="{DataTemplate local:MainPage}" />
+
+</Shell>
+
+===== BillingSystemMobile/App.xaml.cs =====
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BillingSystemMobile;
+
+public partial class App : Application
+{
+	public App()
+	{
+		InitializeComponent();
+	}
+
+	protected override Window CreateWindow(IActivationState? activationState)
+	{
+		return new Window(new AppShell());
+	}
+}
+
+
+
+########## 5. Biller Role & Database Notes ##########
+Biller account inserted into BillingDB.Users:
+- Username : biller01
+- Password : biller123
+- FullName : Mobile Biller
+- Role     : Biller
+
+Users table after the insert:
+UserID | Username | FullName      | Role
+1      | admin    | Administrator | Admin    (Activity 2)
+2      | cashier1 | Maria Cashier | Cashier  (Activity 6)
+4      | biller01 | Mobile Biller | Biller   (this activity)
+
+Only the Biller role can log in through the mobile app. Admin and
+Cashier still use the desktop app.
+
+Note: the Password column is plain text in this training project. A
+real system should hash passwords with something like BCrypt.
+
+
+########## 6. API Auth Endpoint Notes ##########
+Endpoint: POST http://localhost:5000/api/auth/login
+Request body (LoginRequest): { "username": "...", "password": "..." }
+Response body on success (LoginResponse): UserID, FullName, Role, Message
+
+The SQL WHERE clause has  AND Role = 'Biller'  so valid Admin or
+Cashier logins still get no row back, and the API rejects them.
+The query uses @Username / @Password parameters, which blocks SQL
+injection.
+
+HTTP status codes:
+- 200 OK            - credentials match and Role = Biller
+- 401 Unauthorized  - wrong password, unknown user, or wrong role
+- 400 Bad Request   - username or password missing
+- 500 Server Error  - database error
+
+Results when I tested the endpoint:
+biller01 / biller123   -> 200 {"userID":4,"fullName":"Mobile Biller","role":"Biller","message":"Login successful."}
+biller01 / wrongpass   -> 401 Invalid username or password, or account is not authorized for mobile access.
+admin    / admin123    -> 401 (same message, Admin role not allowed)
+cashier1 / cashier123  -> 401 (same message, Cashier role not allowed)
+empty fields           -> 400 Username and password are required.
+
+
+########## 7. MAUI Login Page Notes ##########
+LoginPage.xaml controls:
+- entryUsername  - Entry, Placeholder "Enter your username", ReturnType=Next
+- entryPassword  - Entry, IsPassword="True" (shows dots), ReturnType=Go,
+                   Completed="OnPasswordCompleted" so pressing Enter logs in
+- btnLogin       - Button "Log In", Clicked="OnLoginClicked"
+- lblError       - red Label, IsVisible=False until there is an error
+
+Login flow in LoginPage.xaml.cs:
+check inputs -> disable button ("Logging in...") -> PostAsJsonAsync to
+/api/auth/login -> on 200 go to //MainPage -> on 401 show the inline
+error -> on an exception show "Connection error" -> the finally block
+always turns the button back on.
+
+Small change from the handout: I added TextColor to the Username and
+Password labels and entries. My PC runs Windows dark mode, and without
+it the labels were white on the light grey background and hard to see.
+
+
+########## 8. Navigation Notes ##########
+Route used after login:
+    await Shell.Current.GoToAsync("//MainPage");
+
+The // prefix is an absolute Shell route. It replaces the whole
+navigation stack with MainPage, so Back cannot return to LoginPage.
+
+AppShell.xaml has two ShellContent entries:
+1. LoginPage (Route="LoginPage") - first, so it shows on startup
+2. MainPage  (Route="MainPage")  - reached through //MainPage after login
+
+Shell.NavBarIsVisible="False" hides the top nav bar.
+Shell.FlyoutBehavior="Disabled" turns off the side menu, so the user
+cannot open it to jump back to Login.
+
+App.xaml.cs CreateWindow() returns new Window(new AppShell()), which is
+the .NET 10 way (the old MainPage = new AppShell() is obsolete).
+
+
+########## 9. Testing Notes ##########
+Ran with BillingSystemAPI on localhost:5000 and BillingSystemMobile on
+Windows Machine.
+
+1. Correct Biller credentials (biller01 / biller123)
+   PASS. The Billing Form ("New Billing Record") opened. Pressing Back
+   (Alt+Left / Esc) kept the Billing Form; Login did not come back.
+2. Wrong password (biller01 / wrongpassword)
+   PASS. Red inline error: "Invalid username or password, or account is
+   not authorized for mobile access." Stayed on the Login page.
+3. Admin / Cashier accounts (admin / admin123, cashier1 / cashier123)
+   PASS. The same 401 message showed for both, and the Billing Form did
+   not open.
+4. Empty username
+   PASS. "Please enter your username." No API call was made.
+5. Empty password (username filled)
+   PASS. "Please enter your password." No API call was made.
+6. API not running
+   PASS. Inline error: "Connection error: No connection could be made
+   because the target machine actively refused it. (localhost:5000)".
+   The app did not crash.
+
+
+########## 10. Screenshots / Evidence ##########
+Screenshot still to paste here by hand (TODO):
+[ ] MySQL Workbench - SELECT from Users showing the biller01 row
+
+Demo video (narrated): Activity10_Demo_Voiceover.mp4
+
+Captured screenshots:
+
+[image] MAUI app - Login page on startup: C:\Users\oak\Downloads\Activity10_Evidence\01_login_startup.png
+[image] MAUI app - empty username validation: C:\Users\oak\Downloads\Activity10_Evidence\02_empty_username.png
+[image] MAUI app - empty password validation: C:\Users\oak\Downloads\Activity10_Evidence\03_empty_password.png
+[image] MAUI app - wrong password inline error: C:\Users\oak\Downloads\Activity10_Evidence\04_wrong_password.png
+[image] MAUI app - admin account rejected: C:\Users\oak\Downloads\Activity10_Evidence\05_admin_rejected.png
+[image] MAUI app - cashier account rejected: C:\Users\oak\Downloads\Activity10_Evidence\06_cashier_rejected.png
+[image] MAUI app - Billing Form after biller01 login: C:\Users\oak\Downloads\Activity10_Evidence\07_billing_form_after_login.png
+[image] MAUI app - after pressing Back (still Billing Form): C:\Users\oak\Downloads\Activity10_Evidence\08_after_back.png
+[image] MAUI app - API offline connection error: C:\Users\oak\Downloads\Activity10_Evidence\09_api_offline.png
+[image] Swagger - POST /api/Auth/login 200 OK for biller01: C:\Users\oak\Downloads\Activity10_Evidence\10_swagger_200_biller01.png
+[image] Swagger - 401 Unauthorized for wrong password: C:\Users\oak\Downloads\Activity10_Evidence\11_swagger_401_wrongpass.png
+[image] Swagger - 401 Unauthorized for admin account: C:\Users\oak\Downloads\Activity10_Evidence\12_swagger_401_admin.png
+[image] Visual Studio - LoginPage.xaml in the code editor: C:\Users\oak\Downloads\Activity10_Evidence\13_vs_LoginPage_xaml.png
+[image] Visual Studio - AppShell.xaml with both ShellContent entries: C:\Users\oak\Downloads\Activity10_Evidence\14_vs_AppShell_xaml.png
+
+########## 11. Findings and Observations ##########
+The Login page appears first when the MAUI app starts. Only the
+Biller account (biller01) got through to the Billing Form. The Admin
+and Cashier accounts were both rejected with a 401, even though their
+passwords are correct, because the SQL query requires Role = 'Biller'.
+Every failure case showed a clear red inline message instead of a popup
+or a crash: wrong password, wrong role, empty fields, and the API being
+offline. After a successful login, pressing Back on Windows did not
+return to the Login page, because //MainPage replaces the navigation
+stack. One thing I noticed is that in Windows dark mode the default
+label color is white. I had to set TextColor on the form labels so they
+show up on the light background.
+
+
+########## 12. Output Table Answers ##########
+Item                                    | Student Answer / Evidence
+-------------------------------------------------------------------------------
+Biller Username Inserted                | biller01
+Biller Password                         | biller123
+Biller Role Value                       | Biller
+Login Endpoint URL                      | POST http://localhost:5000/api/auth/login
+HTTP Status for Successful Login        | 200 OK with LoginResponse JSON body
+HTTP Status for Wrong Credentials       | 401 Unauthorized
+HTTP Status for Wrong Role              | 401 Unauthorized
+SQL Condition That Enforces Biller-Only | AND Role = 'Biller'
+LoginRequest Model Properties           | Username, Password
+LoginResponse Model Properties          | UserID, FullName, Role, Message
+x:Name of Username Entry                | entryUsername
+x:Name of Password Entry                | entryPassword
+Property That Masks Password Entry      | IsPassword="True"
+x:Name of Error Label                   | lblError
+Method Used to Send Login Request       | PostAsJsonAsync()
+Shell Navigation Route After Login      | //MainPage
+Why Double-Slash Used in GoToAsync      | Replaces the entire navigation stack - Back cannot return to Login
+File That Defines Shell Routes          | AppShell.xaml
+First Page Shown on App Startup         | LoginPage (first ShellContent in AppShell.xaml)
+Correct Biller Login Test               | Pass - Billing Form appeared; Back did not return to Login
+Wrong Password Test                     | Pass - inline red error shown; Login page remained
+Admin Account Rejected Test             | Pass - 401 error shown; Billing Form did not open
+Empty Fields Test                       | Pass - 'Please enter your username.' / 'Please enter your password.' shown
+API Offline Test                        | Pass - connection error shown inline; app did not crash
+
+
+########## 13. Conclusion ##########
+Activity 10 added a working mobile login to the Billing System. I
+inserted a Biller user into BillingDB and built POST /api/auth/login
+in BillingSystemAPI, which only accepts the Biller role. I also made a
+LoginPage in the MAUI app that calls the endpoint with HttpClient. Shell
+navigation with //MainPage swaps Login for the Billing Form after a
+successful login, so Back cannot return to the login screen. All six
+test scenarios passed. The mobile app is now limited to Biller accounts,
+and the Admin and Cashier roles stay on the desktop app.
+
+

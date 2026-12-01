@@ -36,12 +36,25 @@
             ContactNumber = new DataGridViewTextBoxColumn();
             Email = new DataGridViewTextBoxColumn();
             Balance = new DataGridViewTextBoxColumn();
+            Status = new DataGridViewTextBoxColumn();
             button1 = new Button();
             btnDelete = new Button();
             btnLogout = new Button();
             label1 = new Label();
             txtSearch = new TextBox();
+            btnAnalytics = new Button();
+            btnExportExcel = new Button();
+            btnExportPdf = new Button();
+            btnChangePassword = new Button();
+            btnViewBilling = new Button();
+            statusStrip = new StatusStrip();
+            lblStatusUser = new ToolStripStatusLabel();
+            lblStatusSep = new ToolStripStatusLabel();
+            lblStatusTime = new ToolStripStatusLabel();
+            components = new System.ComponentModel.Container();
+            statusTimer = new System.Windows.Forms.Timer(components);
             ((System.ComponentModel.ISupportInitialize)dgvCustomers).BeginInit();
+            statusStrip.SuspendLayout();
             SuspendLayout();
             // 
             // lblTitle
@@ -60,9 +73,10 @@
             dgvCustomers.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             dgvCustomers.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
             dgvCustomers.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvCustomers.Columns.AddRange(new DataGridViewColumn[] { CustomerID, FullName, Address, ContactNumber, Email, Balance });
+            dgvCustomers.Columns.AddRange(new DataGridViewColumn[] { CustomerID, FullName, Address, ContactNumber, Email, Balance, Status });
             dgvCustomers.Location = new Point(6, 54);
             dgvCustomers.Margin = new Padding(3, 2, 3, 2);
+            dgvCustomers.MultiSelect = false;
             dgvCustomers.Name = "dgvCustomers";
             dgvCustomers.ReadOnly = true;
             dgvCustomers.RowHeadersWidth = 51;
@@ -115,9 +129,16 @@
             Balance.Name = "Balance";
             Balance.ReadOnly = true;
             // 
+            // Status
+            // 
+            Status.HeaderText = "Status";
+            Status.MinimumWidth = 6;
+            Status.Name = "Status";
+            Status.ReadOnly = true;
+            // 
             // button1
             // 
-            button1.Location = new Point(144, 300);
+            button1.Location = new Point(29, 287);
             button1.Margin = new Padding(3, 2, 3, 2);
             button1.Name = "button1";
             button1.Size = new Size(106, 22);
@@ -128,7 +149,7 @@
             // 
             // btnDelete
             // 
-            btnDelete.Location = new Point(283, 300);
+            btnDelete.Location = new Point(153, 287);
             btnDelete.Margin = new Padding(3, 2, 3, 2);
             btnDelete.Name = "btnDelete";
             btnDelete.Size = new Size(83, 22);
@@ -139,7 +160,7 @@
             // 
             // btnLogout
             // 
-            btnLogout.Location = new Point(398, 300);
+            btnLogout.Location = new Point(242, 287);
             btnLogout.Margin = new Padding(3, 2, 3, 2);
             btnLogout.Name = "btnLogout";
             btnLogout.Size = new Size(83, 22);
@@ -167,11 +188,100 @@
             txtSearch.TabIndex = 6;
             txtSearch.TextChanged += textBox1_TextChanged;
             // 
+            // btnAnalytics
+            // 
+            btnAnalytics.Location = new Point(331, 286);
+            btnAnalytics.Name = "btnAnalytics";
+            btnAnalytics.Size = new Size(75, 23);
+            btnAnalytics.TabIndex = 7;
+            btnAnalytics.Text = "Analytics";
+            btnAnalytics.UseVisualStyleBackColor = true;
+            btnAnalytics.Click += btnAnalytics_Click;
+            // 
+            // btnExportExcel
+            // 
+            btnExportExcel.Location = new Point(331, 314);
+            btnExportExcel.Name = "btnExportExcel";
+            btnExportExcel.Size = new Size(97, 23);
+            btnExportExcel.TabIndex = 8;
+            btnExportExcel.Text = "Export to Excel";
+            btnExportExcel.UseVisualStyleBackColor = true;
+            btnExportExcel.Click += btnExportExcel_Click;
+            // 
+            // btnExportPdf
+            // 
+            btnExportPdf.Location = new Point(236, 314);
+            btnExportPdf.Name = "btnExportPdf";
+            btnExportPdf.Size = new Size(89, 23);
+            btnExportPdf.TabIndex = 9;
+            btnExportPdf.Text = "Export to PDF";
+            btnExportPdf.UseVisualStyleBackColor = true;
+            btnExportPdf.Click += btnExportPdf_Click;
+            //
+            // btnChangePassword
+            //
+            btnChangePassword.Location = new Point(29, 314);
+            btnChangePassword.Name = "btnChangePassword";
+            btnChangePassword.Size = new Size(124, 23);
+            btnChangePassword.TabIndex = 11;
+            btnChangePassword.Text = "Change Password";
+            btnChangePassword.UseVisualStyleBackColor = true;
+            btnChangePassword.Click += btnChangePassword_Click;
+            //
+            // btnViewBilling
+            //
+            btnViewBilling.Location = new Point(440, 314);
+            btnViewBilling.Name = "btnViewBilling";
+            btnViewBilling.Size = new Size(110, 23);
+            btnViewBilling.TabIndex = 12;
+            btnViewBilling.Text = "View Billing";
+            btnViewBilling.UseVisualStyleBackColor = true;
+            btnViewBilling.Click += btnViewBilling_Click;
+            //
+            // statusStrip
+            //
+            statusStrip.Dock = DockStyle.Bottom;
+            statusStrip.Items.AddRange(new ToolStripItem[] { lblStatusUser, lblStatusSep, lblStatusTime });
+            statusStrip.Location = new Point(0, 343);
+            statusStrip.Name = "statusStrip";
+            statusStrip.Size = new Size(685, 22);
+            statusStrip.TabIndex = 10;
+            statusStrip.Text = "statusStrip";
+            // 
+            // lblStatusUser
+            // 
+            lblStatusUser.Name = "lblStatusUser";
+            lblStatusUser.Text = "User:";
+            // 
+            // lblStatusSep
+            // 
+            lblStatusSep.Name = "lblStatusSep";
+            lblStatusSep.Spring = true;
+            lblStatusSep.Text = "";
+            // 
+            // lblStatusTime
+            // 
+            lblStatusTime.Name = "lblStatusTime";
+            lblStatusTime.Text = "";
+            lblStatusTime.TextAlign = ContentAlignment.MiddleRight;
+            // 
+            // statusTimer
+            // 
+            statusTimer.Enabled = true;
+            statusTimer.Interval = 1000;
+            statusTimer.Tick += statusTimer_Tick;
+            // 
             // CUSTOMERLISTATUN
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(685, 340);
+            ClientSize = new Size(685, 365);
+            Controls.Add(statusStrip);
+            Controls.Add(btnViewBilling);
+            Controls.Add(btnChangePassword);
+            Controls.Add(btnExportPdf);
+            Controls.Add(btnExportExcel);
+            Controls.Add(btnAnalytics);
             Controls.Add(txtSearch);
             Controls.Add(label1);
             Controls.Add(btnLogout);
@@ -185,6 +295,8 @@
             Text = "Billing System - Customer List";
             Load += CustomerListForm_Load;
             ((System.ComponentModel.ISupportInitialize)dgvCustomers).EndInit();
+            statusStrip.ResumeLayout(false);
+            statusStrip.PerformLayout();
             ResumeLayout(false);
             PerformLayout();
         }
@@ -201,8 +313,19 @@
         private DataGridViewTextBoxColumn ContactNumber;
         private DataGridViewTextBoxColumn Email;
         private DataGridViewTextBoxColumn Balance;
+        private DataGridViewTextBoxColumn Status;
         private Button btnLogout;
         private Label label1;
         private TextBox txtSearch;
+        private Button btnAnalytics;
+        private Button btnExportExcel;
+        private Button btnExportPdf;
+        private Button btnChangePassword;
+        private Button btnViewBilling;
+        private StatusStrip statusStrip;
+        private ToolStripStatusLabel lblStatusUser;
+        private ToolStripStatusLabel lblStatusSep;
+        private ToolStripStatusLabel lblStatusTime;
+        private System.Windows.Forms.Timer statusTimer;
     }
 }
